@@ -1,6 +1,7 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { useMemo, useState } from "react";
 import { EXAMPLES } from "@/components/flow-examples";
+import { SITE_DESCRIPTION, SITE_NAME, SITE_TAGLINE } from "@/lib/site";
 import flowSource from "@/components/flow-examples.tsx?raw";
 import { Workflow, Code2, Eye, Copy, Check } from "lucide-react";
 import { Highlight, themes } from "prism-react-renderer";
@@ -9,10 +10,10 @@ import { Highlight, themes } from "prism-react-renderer";
 export const Route = createFileRoute("/")({
   head: () => ({
     meta: [
-      { title: "React Flow Examples — 12 clean patterns" },
-      { name: "description", content: "A curated gallery of 12 polished @xyflow/react examples with live preview and source code: pipelines, mind maps, org charts, decision trees and more." },
-      { property: "og:title", content: "React Flow Examples — 12 clean patterns" },
-      { property: "og:description", content: "Twelve polished, copy-pasteable @xyflow/react examples with live preview and source." },
+      { title: `${SITE_NAME} — free open-source React Flow examples` },
+      { name: "description", content: SITE_DESCRIPTION },
+      { property: "og:title", content: `${SITE_NAME} — free open-source React Flow examples` },
+      { property: "og:description", content: SITE_DESCRIPTION },
     ],
   }),
   component: Gallery,
@@ -57,8 +58,8 @@ function Gallery() {
             <Workflow size={18} />
           </div>
           <div>
-            <h1 className="text-base font-semibold leading-tight">React Flow Examples</h1>
-            <p className="text-xs text-muted-foreground">12 clean patterns · live preview + source</p>
+            <h1 className="text-base font-semibold leading-tight">{SITE_NAME}</h1>
+            <p className="text-xs text-muted-foreground">{SITE_TAGLINE}</p>
           </div>
           <div className="ml-auto flex items-center gap-2">
             <a
@@ -194,7 +195,7 @@ function Gallery() {
 
       <footer className="border-t border-border bg-card/40">
         <div className="mx-auto max-w-7xl px-6 py-4 text-xs text-muted-foreground flex flex-wrap items-center justify-between gap-2">
-          <span>Built with @xyflow/react · {EXAMPLES.length} examples · MIT-friendly snippets</span>
+          <span>Open source · Built with @xyflow/react · {EXAMPLES.length} examples · MIT-friendly snippets</span>
           <span>
             Crafted by{" "}
             <a
