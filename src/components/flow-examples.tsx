@@ -735,8 +735,8 @@ export function SubflowGroups() {
       style: {
         width: 260,
         height: 200,
-        background: "hsl(var(--primary) / 0.05)",
-        border: "1px dashed hsl(var(--primary) / 0.4)",
+        background: "color-mix(in srgb, var(--primary) 6%, transparent)",
+        border: "1px dashed color-mix(in srgb, var(--primary) 40%, transparent)",
         borderRadius: 12,
       },
     },
