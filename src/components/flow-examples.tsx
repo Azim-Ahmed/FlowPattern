@@ -107,22 +107,43 @@ function getEdgePosition(node: FlowStoreNode, point: { x: number; y: number }): 
   return point.y < cy ? Position.Top : Position.Bottom;
 }
 
-/** Shared floating edge: bezier drawn from node center to node center. */
-const FloatingEdge = ({ source, target, style, markerEnd }: EdgeProps) => {
-  const pos = useStore((s) => {
+/** Shared floating edge: bezier from node boundary to node boundary. */
+const FloatingEdge = ({
+  id,
+  source,
+  target,
+  sourceX,
+  sourceY,
+  targetX,
+  targetY,
+  style,
+  markerEnd,
+}: EdgeProps) => {
+  const params = useStore((s) => {
     const sn = s.nodeLookup.get(source);
     const tn = s.nodeLookup.get(target);
     if (!sn || !tn) return null;
+    const sp = getNodeIntersection(sn, tn);
+    const tp = getNodeIntersection(tn, sn);
     return {
-      sx: sn.internals.positionAbsolute.x + (sn.measured?.width ?? 140) / 2,
-      sy: sn.internals.positionAbsolute.y + (sn.measured?.height ?? 44) / 2,
-      tx: tn.internals.positionAbsolute.x + (tn.measured?.width ?? 140) / 2,
-      ty: tn.internals.positionAbsolute.y + (tn.measured?.height ?? 44) / 2,
+      sx: sp.x,
+      sy: sp.y,
+      tx: tp.x,
+      ty: tp.y,
+      sourcePos: getEdgePosition(sn, sp),
+      targetPos: getEdgePosition(tn, tp),
     };
   });
-  if (!pos) return null;
-  const [path] = getBezierPath({ sourceX: pos.sx, sourceY: pos.sy, targetX: pos.tx, targetY: pos.ty });
-  return <BaseEdge path={path} style={style} markerEnd={markerEnd} />;
+
+  const [path] = getBezierPath({
+    sourceX: params?.sx ?? sourceX,
+    sourceY: params?.sy ?? sourceY,
+    targetX: params?.tx ?? targetX,
+    targetY: params?.ty ?? targetY,
+    sourcePosition: params?.sourcePos ?? Position.Right,
+    targetPosition: params?.targetPos ?? Position.Left,
+  });
+  return <BaseEdge id={id} path={path} style={style} markerEnd={markerEnd} />;
 };
 
 /* ============================================================
@@ -1259,9 +1280,21 @@ export function GitFlow() {
 const FloatNode = memo(
   ({ data }: NodeProps<Node<{ label: string; color: string }>>) => (
     <div
-      className={`rounded-2xl border-2 px-5 py-3 text-sm font-semibold shadow-md min-w-[120px] text-center select-none hover:scale-105 transition-transform ${data.color}`}
+      className={`relative rounded-2xl border-2 px-5 py-3 text-sm font-semibold shadow-md min-w-[120px] text-center select-none hover:scale-105 transition-transform ${data.color}`}
     >
+      <Handle
+        type="target"
+        position={Position.Top}
+        className="!opacity-0 !pointer-events-none"
+        style={{ top: "50%", left: "50%", transform: "translate(-50%,-50%)" }}
+      />
       {data.label}
+      <Handle
+        type="source"
+        position={Position.Bottom}
+        className="!opacity-0 !pointer-events-none"
+        style={{ top: "50%", left: "50%", transform: "translate(-50%,-50%)" }}
+      />
     </div>
   )
 );
