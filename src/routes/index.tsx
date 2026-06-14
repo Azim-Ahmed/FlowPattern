@@ -6,8 +6,15 @@ import flowSource from "@/components/flow-examples.tsx?raw";
 import { Workflow, Code2, Eye, Copy, Check } from "lucide-react";
 import { Highlight, themes } from "prism-react-renderer";
 
+const VALID_IDS = new Set(EXAMPLES.map((e) => e.id));
 
 export const Route = createFileRoute("/")({
+  validateSearch: (search): { ex: string } => ({
+    ex:
+      typeof search.ex === "string" && VALID_IDS.has(search.ex)
+        ? search.ex
+        : EXAMPLES[0].id,
+  }),
   head: () => ({
     meta: [
       { title: `${SITE_NAME} — free open-source React Flow examples` },
@@ -30,17 +37,28 @@ function extractSection(source: string, index: number): string {
   }
   if (index < 0 || index >= headers.length) return source.trim();
   const start = headers[index].start;
-  const end = index + 1 < headers.length ? headers[index + 1].start : source.indexOf("/* ---------- Registry", start);
+  const end =
+    index + 1 < headers.length
+      ? headers[index + 1].start
+      : source.indexOf("/* ---------- Registry", start);
   return source.slice(start, end > 0 ? end : undefined).trimEnd();
 }
 
 function Gallery() {
-  const [activeId, setActiveId] = useState(EXAMPLES[0].id);
+  const { ex } = Route.useSearch();
+  const navigate = Route.useNavigate();
   const [tab, setTab] = useState<"preview" | "code">("preview");
   const [copied, setCopied] = useState(false);
+
+  const activeId = VALID_IDS.has(ex) ? ex : EXAMPLES[0].id;
   const activeIndex = EXAMPLES.findIndex((e) => e.id === activeId);
   const active = EXAMPLES[activeIndex];
   const Active = active.component;
+
+  const setActiveId = (id: string) => {
+    navigate({ search: { ex: id }, replace: true });
+    setTab("preview");
+  };
 
   const code = useMemo(() => extractSection(flowSource, activeIndex), [activeIndex]);
 
@@ -63,12 +81,12 @@ function Gallery() {
           </div>
           <div className="ml-auto flex items-center gap-2">
             <a
-              href="https://www.visualflow.dev"
+              href="https://github.com/Azim-Ahmed/FlowPattern"
               target="_blank"
               rel="noopener"
               className="rounded-md border border-border bg-card px-3 py-1.5 text-xs font-medium hover:bg-accent transition"
             >
-              VisualFlow
+              GitHub
             </a>
             <a
               href="https://reactflow.dev"
@@ -82,31 +100,35 @@ function Gallery() {
         </div>
       </header>
 
-      <main className="mx-auto grid max-w-7xl grid-cols-1 gap-6 px-6 py-6 lg:grid-cols-[260px_1fr]">
-        <aside className="lg:sticky lg:top-24 lg:self-start">
-          <nav className="flex flex-row gap-2 overflow-x-auto lg:flex-col lg:overflow-visible">
+      <main className="mx-auto grid max-w-7xl grid-cols-1 gap-6 px-6 py-6 lg:grid-cols-[240px_1fr]">
+        <aside className="lg:sticky lg:top-[72px] lg:self-start lg:max-h-[calc(100vh-90px)] lg:overflow-y-auto lg:pr-1">
+          <p className="mb-2 hidden px-1 text-[10px] font-semibold uppercase tracking-widest text-muted-foreground lg:block">
+            {EXAMPLES.length} examples
+          </p>
+          <nav className="flex flex-col gap-1">
             {EXAMPLES.map((ex, i) => {
               const isActive = ex.id === activeId;
               return (
                 <button
                   key={ex.id}
                   onClick={() => setActiveId(ex.id)}
-                  className={`group flex shrink-0 items-center gap-3 rounded-lg border px-3 py-2 text-left transition ${
+                  title={ex.description}
+                  className={`flex w-full items-center gap-2.5 rounded-lg px-2.5 py-2 text-left transition-all ${
                     isActive
-                      ? "border-primary bg-primary/5"
-                      : "border-border bg-card hover:bg-accent"
+                      ? "bg-primary/8 text-foreground shadow-sm ring-1 ring-primary/20"
+                      : "text-foreground/70 hover:bg-accent hover:text-foreground"
                   }`}
                 >
                   <span
-                    className={`flex h-6 w-6 items-center justify-center rounded-md text-xs font-mono ${
-                      isActive ? "bg-primary text-primary-foreground" : "bg-muted text-muted-foreground"
+                    className={`flex h-5 w-5 shrink-0 items-center justify-center rounded text-[10px] font-mono font-bold ${
+                      isActive
+                        ? "bg-primary text-primary-foreground"
+                        : "bg-muted text-muted-foreground"
                     }`}
                   >
                     {i + 1}
                   </span>
-                  <span className={`text-sm font-medium ${isActive ? "text-foreground" : "text-foreground/80"}`}>
-                    {ex.title}
-                  </span>
+                  <span className="truncate text-sm font-medium">{ex.title}</span>
                 </button>
               );
             })}
@@ -119,9 +141,14 @@ function Gallery() {
               <h2 className="text-xl font-semibold tracking-tight">{active.title}</h2>
               <p className="text-sm text-muted-foreground">{active.description}</p>
             </div>
-            <span className="rounded-full border border-border bg-card px-3 py-1 text-xs text-muted-foreground">
-              Example {activeIndex + 1} / {EXAMPLES.length}
-            </span>
+            <div className="flex items-center gap-2">
+              <code className="rounded border border-border bg-muted px-2 py-0.5 text-[11px] font-mono text-muted-foreground">
+                ?ex={activeId}
+              </code>
+              <span className="rounded-full border border-border bg-card px-3 py-1 text-xs text-muted-foreground">
+                {activeIndex + 1} / {EXAMPLES.length}
+              </span>
+            </div>
           </div>
 
           <div className="rounded-2xl border border-border bg-card overflow-hidden shadow-sm">
@@ -131,7 +158,9 @@ function Gallery() {
                 <button
                   onClick={() => setTab("preview")}
                   className={`inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-medium transition ${
-                    tab === "preview" ? "bg-primary text-primary-foreground" : "text-muted-foreground hover:text-foreground"
+                    tab === "preview"
+                      ? "bg-primary text-primary-foreground"
+                      : "text-muted-foreground hover:text-foreground"
                   }`}
                 >
                   <Eye size={13} /> Preview
@@ -139,7 +168,9 @@ function Gallery() {
                 <button
                   onClick={() => setTab("code")}
                   className={`inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-medium transition ${
-                    tab === "code" ? "bg-primary text-primary-foreground" : "text-muted-foreground hover:text-foreground"
+                    tab === "code"
+                      ? "bg-primary text-primary-foreground"
+                      : "text-muted-foreground hover:text-foreground"
                   }`}
                 >
                   <Code2 size={13} /> Code
@@ -151,7 +182,11 @@ function Gallery() {
                   onClick={onCopy}
                   className="inline-flex items-center gap-1.5 rounded-md border border-border bg-card px-2.5 py-1.5 text-xs font-medium text-muted-foreground hover:text-foreground hover:bg-accent transition"
                 >
-                  {copied ? <Check size={13} className="text-emerald-500" /> : <Copy size={13} />}
+                  {copied ? (
+                    <Check size={13} className="text-emerald-500" />
+                  ) : (
+                    <Copy size={13} />
+                  )}
                   {copied ? "Copied" : "Copy"}
                 </button>
               )}
@@ -169,13 +204,21 @@ function Gallery() {
             ) : (
               <Highlight code={code} language="tsx" theme={themes.nightOwl}>
                 {({ className, style, tokens, getLineProps, getTokenProps }) => (
-                  <div className="h-[560px] w-full overflow-auto" style={{ ...style, background: "#011627" }}>
-                    <pre className={`${className} text-[12.5px] leading-relaxed font-mono p-0 m-0`} style={{ background: "transparent" }}>
+                  <div
+                    className="h-[560px] w-full overflow-auto"
+                    style={{ ...style, background: "#011627" }}
+                  >
+                    <pre
+                      className={`${className} text-[12.5px] leading-relaxed font-mono p-0 m-0`}
+                      style={{ background: "transparent" }}
+                    >
                       {tokens.map((line, i) => {
                         const lineProps = getLineProps({ line });
                         return (
                           <div key={i} {...lineProps} className="flex hover:bg-white/5">
-                            <span className="select-none pl-4 pr-4 text-right text-slate-500 w-12 shrink-0 tabular-nums">{i + 1}</span>
+                            <span className="select-none pl-4 pr-4 text-right text-slate-500 w-12 shrink-0 tabular-nums">
+                              {i + 1}
+                            </span>
                             <span className="flex-1 pr-5 whitespace-pre">
                               {line.map((token, key) => (
                                 <span key={key} {...getTokenProps({ token })} />
@@ -195,16 +238,18 @@ function Gallery() {
 
       <footer className="border-t border-border bg-card/40">
         <div className="mx-auto max-w-7xl px-6 py-4 text-xs text-muted-foreground flex flex-wrap items-center justify-between gap-2">
-          <span>Open source · Built with @xyflow/react · {EXAMPLES.length} examples · MIT-friendly snippets</span>
           <span>
-            Crafted by{" "}
+            Open source · Free forever · Built with @xyflow/react ·{" "}
+            {EXAMPLES.length} examples · MIT-friendly snippets
+          </span>
+          <span>
             <a
-              href="https://www.visualflow.dev"
+              href="https://github.com/Azim-Ahmed/FlowPattern"
               target="_blank"
               rel="noopener"
               className="font-medium text-foreground underline-offset-4 hover:underline"
             >
-              VisualFlow
+              GitHub ↗
             </a>
           </span>
         </div>
