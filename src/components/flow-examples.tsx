@@ -57,6 +57,24 @@ function FlowWrap({ children }: { children: React.ReactNode }) {
   );
 }
 
+/** Shared floating edge: bezier drawn from node center to node center. */
+const FloatingEdge = ({ source, target, style, markerEnd }: EdgeProps) => {
+  const pos = useStore((s) => {
+    const sn = s.nodeLookup.get(source);
+    const tn = s.nodeLookup.get(target);
+    if (!sn || !tn) return null;
+    return {
+      sx: sn.internals.positionAbsolute.x + (sn.measured?.width ?? 140) / 2,
+      sy: sn.internals.positionAbsolute.y + (sn.measured?.height ?? 44) / 2,
+      tx: tn.internals.positionAbsolute.x + (tn.measured?.width ?? 140) / 2,
+      ty: tn.internals.positionAbsolute.y + (tn.measured?.height ?? 44) / 2,
+    };
+  });
+  if (!pos) return null;
+  const [path] = getBezierPath({ sourceX: pos.sx, sourceY: pos.sy, targetX: pos.tx, targetY: pos.ty });
+  return <BaseEdge path={path} style={style} markerEnd={markerEnd} />;
+};
+
 /* ============================================================
  * 1. Basic Flow
  * ============================================================ */
@@ -469,28 +487,50 @@ export function StatusFlow() {
 /* ============================================================
  * 5. Radial Mind Map
  * ============================================================ */
+
 const MindNode = memo(
   ({
     data,
   }: NodeProps<Node<{ label: string; root?: boolean; level?: number }>>) => (
     <div
-      className={`flex items-center justify-center rounded-full font-semibold border shadow-sm select-none transition-all hover:scale-105 ${
+      className={`relative flex items-center justify-center rounded-full font-semibold border shadow-sm select-none transition-all hover:scale-105 ${
         data.root
-          ? "px-6 py-3 bg-primary text-primary-foreground border-primary/30 shadow-primary/20 shadow-lg text-base"
+          ? "px-6 py-3 bg-primary text-primary-foreground border-primary/30 shadow-lg text-base"
           : data.level === 2
-          ? "px-3 py-1.5 bg-card text-foreground border-border text-sm hover:border-primary/50"
-          : "px-2.5 py-1 bg-muted text-muted-foreground border-border text-xs hover:border-border/80"
+          ? "px-4 py-2 bg-card text-foreground border-border text-sm hover:border-primary/50 hover:shadow-md"
+          : "px-3 py-1 bg-muted/60 text-muted-foreground border-border/60 text-xs"
       }`}
     >
-      <Handle type="target" position={Position.Top} className="!opacity-0 !w-0 !h-0" />
+      <Handle
+        type="target"
+        position={Position.Top}
+        style={{ top: "50%", left: "50%", transform: "translate(-50%,-50%)", width: 0, height: 0, minWidth: 0, minHeight: 0, border: "none", background: "transparent" }}
+      />
       {data.label}
-      <Handle type="source" position={Position.Bottom} className="!opacity-0 !w-0 !h-0" />
+      <Handle
+        type="source"
+        position={Position.Bottom}
+        style={{ top: "50%", left: "50%", transform: "translate(-50%,-50%)", width: 0, height: 0, minWidth: 0, minHeight: 0, border: "none", background: "transparent" }}
+      />
     </div>
   )
 );
 
+/** Straight bezier from sourceX/Y to targetX/Y — used in mind map for clean radial lines. */
+const MindEdge = ({ sourceX, sourceY, targetX, targetY, style }: EdgeProps) => {
+  const [path] = getBezierPath({
+    sourceX,
+    sourceY,
+    targetX,
+    targetY,
+    curvature: 0.15,
+  });
+  return <BaseEdge path={path} style={style} />;
+};
+
 export function MindMapFlow() {
   const nodeTypes = { mind: MindNode };
+  const edgeTypes = { mind: MindEdge };
   const cx = 400;
   const cy = 280;
   const mainBranches = ["Design", "Build", "Test", "Deploy", "Monitor", "Iterate"];
@@ -501,7 +541,7 @@ export function MindMapFlow() {
     Monitor: ["Logs", "Alerts"],
   };
   const r1 = 200;
-  const r2 = 95;
+  const r2 = 100;
 
   const nodes: Node[] = [
     {
@@ -527,8 +567,8 @@ export function MindMapFlow() {
       id: `re${i}`,
       source: "root",
       target: `b${i}`,
-      type: "straight",
-      style: { ...baseEdgeStyle, opacity: 0.55 },
+      type: "mind",
+      style: { stroke: "hsl(var(--flow-edge))", strokeWidth: 1.8, opacity: 0.65 },
     });
 
     const subs = subMap[b];
@@ -549,8 +589,8 @@ export function MindMapFlow() {
           id: `be${i}_${j}`,
           source: `b${i}`,
           target: sid,
-          type: "straight",
-          style: { ...baseEdgeStyle, opacity: 0.3, strokeWidth: 1.5 },
+          type: "mind",
+          style: { stroke: "hsl(var(--flow-edge))", strokeWidth: 1.2, opacity: 0.4 },
         });
       });
     }
@@ -564,6 +604,7 @@ export function MindMapFlow() {
         nodes={n}
         edges={e}
         nodeTypes={nodeTypes}
+        edgeTypes={edgeTypes}
         onNodesChange={onN}
         onEdgesChange={onE}
         fitView
@@ -1132,27 +1173,8 @@ export function GitFlow() {
 /* ============================================================
  * 13. Floating Edge
  * ============================================================ */
-const FloatingEdge = ({ source, target, style, markerEnd }: EdgeProps) => {
-  const pos = useStore((s) => {
-    const sn = s.nodeLookup.get(source);
-    const tn = s.nodeLookup.get(target);
-    if (!sn || !tn) return null;
-    return {
-      sx: sn.internals.positionAbsolute.x + (sn.measured?.width ?? 140) / 2,
-      sy: sn.internals.positionAbsolute.y + (sn.measured?.height ?? 44) / 2,
-      tx: tn.internals.positionAbsolute.x + (tn.measured?.width ?? 140) / 2,
-      ty: tn.internals.positionAbsolute.y + (tn.measured?.height ?? 44) / 2,
-    };
-  });
-  if (!pos) return null;
-  const [path] = getBezierPath({
-    sourceX: pos.sx,
-    sourceY: pos.sy,
-    targetX: pos.tx,
-    targetY: pos.ty,
-  });
-  return <BaseEdge path={path} style={style} markerEnd={markerEnd} />;
-};
+// FloatingEdge edge type is defined in shared helpers above.
+// edgeTypes={{ floating: FloatingEdge }} — edges connect from node centers.
 
 const FloatNode = memo(
   ({ data }: NodeProps<Node<{ label: string; color: string }>>) => (
