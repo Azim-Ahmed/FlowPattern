@@ -57,6 +57,56 @@ function FlowWrap({ children }: { children: React.ReactNode }) {
   );
 }
 
+type FlowStoreNode = {
+  internals: { positionAbsolute: { x: number; y: number } };
+  measured?: { width?: number; height?: number };
+  width?: number;
+  height?: number;
+};
+
+function nodeSize(node: FlowStoreNode) {
+  return {
+    w: node.measured?.width ?? node.width ?? 80,
+    h: node.measured?.height ?? node.height ?? 36,
+  };
+}
+
+/** Where a center-to-center line exits a node's bounding box (for floating-style edges). */
+function getNodeIntersection(node: FlowStoreNode, other: FlowStoreNode) {
+  const { w: iw, h: ih } = nodeSize(node);
+  const { w: ow, h: oh } = nodeSize(other);
+  const ip = node.internals.positionAbsolute;
+  const op = other.internals.positionAbsolute;
+
+  const w = iw / 2;
+  const h = ih / 2;
+  const cx = ip.x + w;
+  const cy = ip.y + h;
+  const tx = op.x + ow / 2;
+  const ty = op.y + oh / 2;
+
+  if (w === 0 || h === 0) return { x: cx, y: cy };
+
+  const xx1 = (tx - cx) / (2 * w) - (ty - cy) / (2 * h);
+  const yy1 = (tx - cx) / (2 * w) + (ty - cy) / (2 * h);
+  const a = 1 / (Math.abs(xx1) + Math.abs(yy1));
+  const xx3 = a * xx1;
+  const yy3 = a * yy1;
+  return { x: w * (xx3 + yy3) + cx, y: h * (-xx3 + yy3) + cy };
+}
+
+function getEdgePosition(node: FlowStoreNode, point: { x: number; y: number }): Position {
+  const { w, h } = nodeSize(node);
+  const nx = node.internals.positionAbsolute.x;
+  const ny = node.internals.positionAbsolute.y;
+  const cx = nx + w / 2;
+  const cy = ny + h / 2;
+  const dx = Math.abs(point.x - cx) / (w / 2);
+  const dy = Math.abs(point.y - cy) / (h / 2);
+  if (dx > dy) return point.x < cx ? Position.Left : Position.Right;
+  return point.y < cy ? Position.Top : Position.Bottom;
+}
+
 /** Shared floating edge: bezier drawn from node center to node center. */
 const FloatingEdge = ({ source, target, style, markerEnd }: EdgeProps) => {
   const pos = useStore((s) => {
@@ -504,28 +554,58 @@ const MindNode = memo(
       <Handle
         type="target"
         position={Position.Top}
-        style={{ top: "50%", left: "50%", transform: "translate(-50%,-50%)", width: 0, height: 0, minWidth: 0, minHeight: 0, border: "none", background: "transparent" }}
+        className="!opacity-0 !pointer-events-none"
+        style={{ top: "50%", left: "50%", transform: "translate(-50%,-50%)" }}
       />
       {data.label}
       <Handle
         type="source"
         position={Position.Bottom}
-        style={{ top: "50%", left: "50%", transform: "translate(-50%,-50%)", width: 0, height: 0, minWidth: 0, minHeight: 0, border: "none", background: "transparent" }}
+        className="!opacity-0 !pointer-events-none"
+        style={{ top: "50%", left: "50%", transform: "translate(-50%,-50%)" }}
       />
     </div>
   )
 );
 
-/** Straight bezier from sourceX/Y to targetX/Y — used in mind map for clean radial lines. */
-const MindEdge = ({ sourceX, sourceY, targetX, targetY, style }: EdgeProps) => {
-  const [path] = getBezierPath({
-    sourceX,
-    sourceY,
-    targetX,
-    targetY,
-    curvature: 0.15,
+/** Bezier edge that stops at node boundaries — lines never draw over node labels. */
+const MindEdge = ({
+  id,
+  source,
+  target,
+  sourceX,
+  sourceY,
+  targetX,
+  targetY,
+  style,
+  markerEnd,
+}: EdgeProps) => {
+  const params = useStore((s) => {
+    const sn = s.nodeLookup.get(source);
+    const tn = s.nodeLookup.get(target);
+    if (!sn || !tn) return null;
+    const sp = getNodeIntersection(sn, tn);
+    const tp = getNodeIntersection(tn, sn);
+    return {
+      sx: sp.x,
+      sy: sp.y,
+      tx: tp.x,
+      ty: tp.y,
+      sourcePos: getEdgePosition(sn, sp),
+      targetPos: getEdgePosition(tn, tp),
+    };
   });
-  return <BaseEdge path={path} style={style} />;
+
+  const [path] = getBezierPath({
+    sourceX: params?.sx ?? sourceX,
+    sourceY: params?.sy ?? sourceY,
+    targetX: params?.tx ?? targetX,
+    targetY: params?.ty ?? targetY,
+    sourcePosition: params?.sourcePos ?? Position.Top,
+    targetPosition: params?.targetPos ?? Position.Bottom,
+    curvature: 0.2,
+  });
+  return <BaseEdge id={id} path={path} style={style} markerEnd={markerEnd} />;
 };
 
 export function MindMapFlow() {
