@@ -3,17 +3,18 @@ import { useMemo, useState } from "react";
 import { EXAMPLES } from "@/components/flow-examples";
 import { SITE_DESCRIPTION, SITE_NAME, SITE_TAGLINE } from "@/lib/site";
 import flowSource from "@/components/flow-examples.tsx?raw";
-import { Workflow, Code2, Eye, Copy, Check } from "lucide-react";
+import { Workflow, Code2, Eye, Copy, Check, Maximize2, Minimize2 } from "lucide-react";
 import { Highlight, themes } from "prism-react-renderer";
 
 const VALID_IDS = new Set(EXAMPLES.map((e) => e.id));
 
 export const Route = createFileRoute("/")({
-  validateSearch: (search): { ex: string } => ({
+  validateSearch: (search): { ex: string; embed?: boolean } => ({
     ex:
       typeof search.ex === "string" && VALID_IDS.has(search.ex)
         ? search.ex
         : EXAMPLES[0].id,
+    embed: search.embed === true || search.embed === "true",
   }),
   head: () => ({
     meta: [
@@ -45,7 +46,7 @@ function extractSection(source: string, index: number): string {
 }
 
 function Gallery() {
-  const { ex } = Route.useSearch();
+  const { ex, embed } = Route.useSearch();
   const navigate = Route.useNavigate();
   const [tab, setTab] = useState<"preview" | "code">("preview");
   const [copied, setCopied] = useState(false);
@@ -56,8 +57,12 @@ function Gallery() {
   const Active = active.component;
 
   const setActiveId = (id: string) => {
-    navigate({ search: { ex: id }, replace: true });
+    navigate({ search: (s) => ({ ...s, ex: id }), replace: true });
     setTab("preview");
+  };
+
+  const toggleEmbed = () => {
+    navigate({ search: (s) => ({ ...s, embed: !embed }), replace: true });
   };
 
   const code = useMemo(() => extractSection(flowSource, activeIndex), [activeIndex]);
@@ -68,6 +73,104 @@ function Gallery() {
     setTimeout(() => setCopied(false), 1400);
   };
 
+  /* ── Embed / preview-only mode ─────────────────────────────── */
+  if (embed) {
+    return (
+      <div className="fixed inset-0 bg-background flex flex-col">
+        {/* title row */}
+        <div className="flex items-center justify-between gap-3 border-b border-border bg-card/80 backdrop-blur px-4 py-2.5 shrink-0">
+          <div>
+            <h2 className="text-sm font-semibold leading-tight text-foreground">{active.title}</h2>
+            <p className="text-[11px] text-muted-foreground leading-tight mt-0.5">{active.description}</p>
+          </div>
+          <button
+            onClick={toggleEmbed}
+            title="Exit preview-only mode"
+            className="inline-flex items-center gap-1.5 rounded-lg border border-border bg-card px-3 py-1.5 text-xs font-medium text-foreground hover:bg-accent transition shrink-0"
+          >
+            <Minimize2 size={13} />
+            Exit preview
+          </button>
+        </div>
+        {/* tab bar */}
+        <div className="flex items-center justify-between border-b border-border bg-muted/30 px-3 py-2 shrink-0">
+          <div className="inline-flex rounded-lg border border-border bg-card p-0.5">
+            <button
+              onClick={() => setTab("preview")}
+              className={`inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-medium transition ${
+                tab === "preview"
+                  ? "bg-primary text-primary-foreground"
+                  : "text-muted-foreground hover:text-foreground"
+              }`}
+            >
+              <Eye size={13} /> Preview
+            </button>
+            <button
+              onClick={() => setTab("code")}
+              className={`inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-medium transition ${
+                tab === "code"
+                  ? "bg-primary text-primary-foreground"
+                  : "text-muted-foreground hover:text-foreground"
+              }`}
+            >
+              <Code2 size={13} /> Code
+            </button>
+          </div>
+          {tab === "code" && (
+            <button
+              onClick={onCopy}
+              className="inline-flex items-center gap-1.5 rounded-md border border-border bg-card px-2.5 py-1.5 text-xs font-medium text-muted-foreground hover:text-foreground hover:bg-accent transition"
+            >
+              {copied ? <Check size={13} className="text-emerald-500" /> : <Copy size={13} />}
+              {copied ? "Copied" : "Copy"}
+            </button>
+          )}
+          {tab === "preview" && (
+            <span className="hidden sm:inline text-[11px] text-muted-foreground">
+              Drag · scroll to zoom · connect handles
+            </span>
+          )}
+        </div>
+        {/* content */}
+        <div className="flex-1 min-h-0">
+          {tab === "preview" ? (
+            <div className="h-full w-full bg-flow-canvas">
+              <Active />
+            </div>
+          ) : (
+            <Highlight code={code} language="tsx" theme={themes.nightOwl}>
+              {({ className, style, tokens, getLineProps, getTokenProps }) => (
+                <div className="h-full w-full overflow-auto" style={{ ...style, background: "#011627" }}>
+                  <pre
+                    className={`${className} text-[12.5px] leading-relaxed font-mono p-0 m-0`}
+                    style={{ background: "transparent" }}
+                  >
+                    {tokens.map((line, i) => {
+                      const lineProps = getLineProps({ line });
+                      return (
+                        <div key={i} {...lineProps} className="flex hover:bg-white/5">
+                          <span className="select-none pl-4 pr-4 text-right text-slate-500 w-12 shrink-0 tabular-nums">
+                            {i + 1}
+                          </span>
+                          <span className="flex-1 pr-5 whitespace-pre">
+                            {line.map((token, key) => (
+                              <span key={key} {...getTokenProps({ token })} />
+                            ))}
+                          </span>
+                        </div>
+                      );
+                    })}
+                  </pre>
+                </div>
+              )}
+            </Highlight>
+          )}
+        </div>
+      </div>
+    );
+  }
+
+  /* ── Normal gallery mode ────────────────────────────────────── */
   return (
     <div className="min-h-screen bg-background text-foreground">
       <header className="border-b border-border bg-card/40 backdrop-blur sticky top-0 z-20">
@@ -177,24 +280,35 @@ function Gallery() {
                 </button>
               </div>
 
-              {tab === "code" && (
+              <div className="flex items-center gap-2">
+                {tab === "code" && (
+                  <button
+                    onClick={onCopy}
+                    className="inline-flex items-center gap-1.5 rounded-md border border-border bg-card px-2.5 py-1.5 text-xs font-medium text-muted-foreground hover:text-foreground hover:bg-accent transition"
+                  >
+                    {copied ? (
+                      <Check size={13} className="text-emerald-500" />
+                    ) : (
+                      <Copy size={13} />
+                    )}
+                    {copied ? "Copied" : "Copy"}
+                  </button>
+                )}
+                {tab === "preview" && (
+                  <span className="hidden sm:inline text-[11px] text-muted-foreground">
+                    Drag · scroll to zoom · connect handles
+                  </span>
+                )}
+                {/* Preview-only toggle */}
                 <button
-                  onClick={onCopy}
+                  onClick={toggleEmbed}
+                  title="Preview only — hides sidebar and header"
                   className="inline-flex items-center gap-1.5 rounded-md border border-border bg-card px-2.5 py-1.5 text-xs font-medium text-muted-foreground hover:text-foreground hover:bg-accent transition"
                 >
-                  {copied ? (
-                    <Check size={13} className="text-emerald-500" />
-                  ) : (
-                    <Copy size={13} />
-                  )}
-                  {copied ? "Copied" : "Copy"}
+                  <Maximize2 size={13} />
+                  <span className="hidden sm:inline">Preview only</span>
                 </button>
-              )}
-              {tab === "preview" && (
-                <span className="hidden sm:inline text-[11px] text-muted-foreground pr-1">
-                  Drag · scroll to zoom · connect handles
-                </span>
-              )}
+              </div>
             </div>
 
             {tab === "preview" ? (
